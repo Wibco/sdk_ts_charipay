@@ -1,0 +1,11 @@
+node_modules
+dist
+coverage
+.env
+.DS_Store
+.superpowers/
+# Working copy of the spec exported from https://api-psp.charipay.ma/docs; api-1.yaml is the committed source for codegen.
+api-1.json
+# Planning docs and the WooCommerce publishing guide belong to the plugin repos, not the SDK.
+docs/superpowers/
+docs/PUBLISHING.md
