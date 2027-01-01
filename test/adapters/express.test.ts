@@ -74,6 +74,46 @@ describe('chariPayWebhook (express)', () => {
     expect(res.status).toBe(400);
   });
 
+  /**
+   * Stands in for a session store or rate limiter: by the time it calls
+   * next(), the whole request has arrived but nobody has read the body.
+   */
+  const asyncMiddleware: express.RequestHandler = (req, _res, next) => {
+    const wait = () => (req.complete ? next() : setImmediate(wait));
+    wait();
+  };
+
+  it('verifies a delivery when an async middleware runs first and the body is still unread', async () => {
+    const app = express();
+    app.use(asyncMiddleware);
+    app.post('/webhooks', chariPayWebhook({ secret: SECRET }), (req, res) => {
+      res.json({ complete: req.complete, type: req.chariPayEvent.type, body: req.rawBody?.toString('utf8') });
+    });
+
+    const body = JSON.stringify({ reference: 'pl_1' });
+    const res = await request(app).post('/webhooks').set(sign(body)).send(body);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ complete: true, type: 'payment.succeeded', body });
+  });
+
+  it('still rejects a forged delivery behind an async middleware, and never calls the handler', async () => {
+    const app = express();
+    let called = false;
+    app.use(asyncMiddleware);
+    app.post('/webhooks', chariPayWebhook({ secret: SECRET }), (_req, res) => {
+      called = true;
+      res.sendStatus(200);
+    });
+
+    const signed = sign(JSON.stringify({ reference: 'pl_1', amount: 10 }));
+    const res = await request(app).post('/webhooks').set(signed).send(JSON.stringify({ reference: 'pl_1', amount: 9999 }));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe('INVALID_SIGNATURE');
+    expect(called).toBe(false);
+  });
+
   it('fails loudly when the raw body is unrecoverable', async () => {
     const app = express();
     app.use(express.json()); // consumes the stream, keeps no bytes

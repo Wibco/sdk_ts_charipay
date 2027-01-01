@@ -136,7 +136,9 @@ function readRawBody(req: Request, maxBodyBytes: number, bodyTimeoutMs: number):
   if (Buffer.isBuffer(req.rawBody)) return Promise.resolve(req.rawBody);
   if (Buffer.isBuffer(req.body)) return Promise.resolve(req.body);
 
-  if (req.readable && !req.complete) {
+  // The body can still be unread here even if it has fully arrived, e.g. after an
+  // earlier middleware awaited something.
+  if (req.readable) {
     return new Promise<Buffer>((resolve, reject) => {
       const chunks: Buffer[] = [];
       let total = 0;
